@@ -1,0 +1,77 @@
+name: Windows photo stretch installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - build/photo-stretch-windows
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-dev-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Read version and toolchain
+        id: version
+        run: |
+          $version = ((Get-Content version.properties) | Where-Object { $_ -like 'versionName=*' } | Select-Object -First 1).Split('=')[1].Trim()
+          Add-Content -Encoding ascii -Path $env:GITHUB_OUTPUT -Value "version=$version"
+          Add-Content -Encoding ascii -Path $env:GITHUB_OUTPUT -Value "llvm=$((Select-String -Path windows/ci_build.ps1 -Pattern 'llvmorg-[0-9.]+').Matches[0].Value)"
+          git log -1 --format='%H %s'
+      - id: skia
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}\amw\skia
+          key: windows-skia-${{ steps.version.outputs.llvm }}-${{ hashFiles('tools/build_skia.sh', 'tools/build_gn.sh', 'tools/skia_sync.py', 'tools/skia-patches/*.patch', 'windows/skia-args.gn') }}
+      - id: ffamp
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}\amw\ffamp-libraries
+          key: windows-ffamp-${{ steps.version.outputs.llvm }}-${{ hashFiles('third_party/FFamp/third_party/build_windows.sh') }}
+      - name: Build Skia
+        run: ./windows/ci_build.ps1 -Step skia -Work "$env:RUNNER_TEMP\amw"
+      - if: steps.skia.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}\amw\skia
+          key: ${{ steps.skia.outputs.cache-primary-key }}
+      - name: Build FFamp codec libraries
+        run: ./windows/ci_build.ps1 -Step libraries -Work "$env:RUNNER_TEMP\amw"
+      - if: steps.ffamp.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}\amw\ffamp-libraries
+          key: ${{ steps.ffamp.outputs.cache-primary-key }}
+      - name: Build app and installer
+        run: ./windows/ci_build.ps1 -Step app -Work "$env:RUNNER_TEMP\amw"
+      - name: Verify installer files and record hashes
+        run: |
+          $dir = 'pc/build/compose/binaries/main/ampack'
+          $files = Get-ChildItem $dir -File -Filter 'AbsentMotion-*-windows-x64-*setup.exe'
+          if (-not $files) { throw 'No installer EXE produced' }
+          Get-ChildItem $dir -File | Where-Object { $_.Name -match '^AbsentMotion-.*\.(exe|ampack)$' } | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_.FullName).Hash.ToLowerInvariant(), $_.Name
+          } | Set-Content -Encoding ascii (Join-Path $dir 'SHA256SUMS.txt')
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: AbsentMotion-${{ steps.version.outputs.version }}-photo-stretch-windows-x64-unsigned
+          compression-level: 0
+          if-no-files-found: error
+          path: |
+            pc/build/compose/binaries/main/ampack/AbsentMotion-*-windows-x64-setup.exe
+            pc/build/compose/binaries/main/ampack/AbsentMotion-*-windows-x64.ampack
+            pc/build/compose/binaries/main/ampack/SHA256SUMS.txt
