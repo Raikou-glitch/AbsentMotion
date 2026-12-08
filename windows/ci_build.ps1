@@ -183,7 +183,7 @@ function AppFolder {
     Remove-Item Env:ANDROID_SDK_ROOT, Env:AM_ANDROID_API, Env:FFMPEG_DIR, Env:AM_FFMPEG, Env:AM_FFPROBE -ErrorAction SilentlyContinue
     Say 'Gradle packageAmpack'
     Push-Location (Join-Path $root 'pc')
-    try { Run (Join-Path $root 'pc/gradlew.bat') --no-daemon packageAmpack } finally { Pop-Location }
+    try { Run (Join-Path $root 'pc/gradlew.bat') --no-daemon --no-configuration-cache packageAmpack } finally { Pop-Location }
     $installer = Join-Path $Out "AbsentMotion-$version-windows-x64-setup.exe"
     if (-not (Test-Path $installer)) { throw "Installer was not produced: $installer" }
     Say ('Installer: {0} ({1} bytes, SHA256 {2})' -f $installer, (Get-Item $installer).Length, (Get-FileHash $installer).Hash)
