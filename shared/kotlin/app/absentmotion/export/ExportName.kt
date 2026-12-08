@@ -16,19 +16,24 @@ class ExportName(private val projectTitle: String) {
         }
     } else clean(value).ifEmpty { clean(projectTitle).ifEmpty { "Project" } }
 
-    private fun clean(value: String): String = buildString {
-        var bytes = 0
-        for (c in value) {
-            if (!c.isLetterOrDigit() && c !in SafeNameChars) continue
-            val size = when { c.code < 0x80 -> 1; c.code < 0x800 -> 2; else -> 3 }
-            if (bytes + size > 180 || length == 120) break
-            append(c)
-            bytes += size
-        }
-    }.trim(' ', '.')
+    private fun clean(value: String): String {
+        val cleaned = buildString {
+            var bytes = 0
+            for (c in value) {
+                if (!c.isLetterOrDigit() && c !in SafeNameChars) continue
+                val size = when { c.code < 0x80 -> 1; c.code < 0x800 -> 2; else -> 3 }
+                if (bytes + size > 180 || length == 120) break
+                append(c)
+                bytes += size
+            }
+        }.trim(' ', '.')
+        return if (windowsDeviceName.containsMatchIn(cleaned)) clean("_$cleaned") else cleaned
+    }
 }
 
 val ExportKind.randomNameAllowed: Boolean
     get() = this == ExportKind.Video || this == ExportKind.Frame || this == ExportKind.FrameAs || this == ExportKind.Gif || this == ExportKind.Sequence
+
+private val windowsDeviceName = Regex("(?i)^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?: *[.]|$)")
 
 private val nameRandom by lazy { SecureRandom() }

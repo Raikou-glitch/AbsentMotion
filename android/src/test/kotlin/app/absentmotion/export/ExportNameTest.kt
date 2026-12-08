@@ -36,6 +36,24 @@ class ExportNameTest {
         assertEquals("Custom", name.next(ExportKind.Video))
     }
 
+    @Test fun reservedWindowsNamesBecomePortableExportNames() {
+        val name = ExportName("NUL")
+        for (reserved in listOf("CON", "prn", "AUX.txt", "nul .clip", "COM1", "LPT9")) {
+            name.value = reserved
+            assertEquals("_$reserved", name.next(ExportKind.Video))
+        }
+        name.value = "../"
+        assertEquals("_NUL", name.next(ExportKind.Frame))
+        name.value = "CON." + "অ".repeat(100)
+        assertTrue(name.next(ExportKind.Video).startsWith("_CON."))
+        assertTrue(name.next(ExportKind.Video).length <= 120)
+        assertTrue(name.next(ExportKind.Video).toByteArray(Charsets.UTF_8).size <= 180)
+        for (valid in listOf("CONcert", "COM10", "LPT0", "clip.CON")) {
+            name.value = valid
+            assertEquals(valid, name.next(ExportKind.Video))
+        }
+    }
+
     @Test fun invalidNamesFallBackToTheProjectAndCannotEscapeTheExportFolder() {
         val name = ExportName("My project").apply { value = "../\\\n" }
         assertEquals("My project", name.next(ExportKind.Frame))

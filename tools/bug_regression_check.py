@@ -17,6 +17,33 @@ import zipfile
 ROOT = Path(__file__).resolve().parent.parent
 
 class ToolRegressions(unittest.TestCase):
+    def test_ffamp_submodule_is_independent_of_fork_owner(self):
+        url = subprocess.check_output(['git', 'config', '-f', str(ROOT / '.gitmodules'), '--get', 'submodule.third_party/FFamp.url'], text=True).strip()
+        self.assertEqual('https://github.com/Comett1225/FFamp.git', url)
+
+    def test_local_mac_build_uses_the_host_architecture(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            cmake = folder / 'cmake'
+            cmake.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$TEST_LOG"\n')
+            cmake.chmod(0o755)
+            uname = folder / 'uname'
+            uname.write_text('#!/bin/sh\nprintf "%s\\n" "$TEST_ARCH"\n')
+            uname.chmod(0o755)
+            codesign = folder / 'codesign'
+            codesign.write_text('#!/bin/sh\nexit 0\n')
+            codesign.chmod(0o755)
+            log = folder / 'log'
+            for cpu in ['arm64', 'x86_64']:
+                with self.subTest(cpu=cpu):
+                    log.write_text('')
+                    result = subprocess.run(['sh', str(ROOT / 'macos/build.sh')], env=dict(os.environ, PATH=str(folder) + os.pathsep + os.environ['PATH'], TEST_ARCH=cpu, TEST_LOG=str(log)), capture_output=True, text=True)
+                    self.assertEqual(0, result.returncode, result.stderr)
+                    self.assertIn('-DCMAKE_OSX_ARCHITECTURES=' + cpu, log.read_text())
+                    self.assertNotIn('-DAM_ARCH=', log.read_text())
+            config = (ROOT / 'macos/native/macos.cmake').read_text()
+            self.assertIn('if(CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64")', config)
+
     def test_font_generator_output_is_publishable_and_checkable(self):
         catalogue = ROOT / 'shared/kotlin/app/absentmotion/fonts/FontCatalog.kt'
         self.assertIsNone(re.search(r'^\s*(//|/\*|\*)', catalogue.read_text(), re.M))

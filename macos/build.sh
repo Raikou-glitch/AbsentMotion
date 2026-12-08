@@ -3,7 +3,7 @@ set -eu
 ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 ARCH="${1:-}"
 case "$ARCH" in
-    "") OUT="$ROOT/pc/build/native"; BUILD="$ROOT/pc/build/native-mac"; set -- -DCMAKE_OSX_ARCHITECTURES=arm64 ;;
+    "") OUT="$ROOT/pc/build/native"; BUILD="$ROOT/pc/build/native-mac"; set -- "-DCMAKE_OSX_ARCHITECTURES=$(uname -m)" ;;
     arm64|x64)
         CPU="$ARCH"; [ "$ARCH" = x64 ] && CPU=x86_64
         OUT="$ROOT/pc/build/native-$ARCH"; BUILD="$ROOT/pc/build/native-mac-$ARCH"

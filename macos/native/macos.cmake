@@ -1,6 +1,6 @@
 enable_language(OBJCXX)
 set(MAC "${AM_ROOT}/macos/native")
-if(AM_ARCH STREQUAL "x64")
+if(CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64")
     set(SKIA_LIBS "${SKIA}/out/mac-ft-x64")
 else()
     set(SKIA_LIBS "${SKIA}/out/mac-ft-arm64")
