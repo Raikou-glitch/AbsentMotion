@@ -87,18 +87,24 @@ class PreviewDependenciesTest {
     }
 
     @Test fun preparationIsBoundedPrioritisesThePlayheadAndDoesNotDuplicate() {
-        val order = previewOrder(900, 100)
+        val order = previewOrder(900, 100).toList()
         assertEquals(listOf(101, 102, 99, 103, 104, 98), order.take(6))
         assertEquals(order.size, order.toSet().size)
         assertEquals(900, order.size)
         assertFalse(100 in order)
-        assertEquals(listOf(898, 899, 896, 895, 894), previewOrder(899, 897).take(5))
-        assertEquals(listOf(1, 2, 3), previewOrder(3, 0))
-        assertTrue(previewOrder(0, -50).isEmpty())
-        val runs = previewOrder(900, 100, 30)
+        assertEquals(listOf(898, 899, 896, 895, 894), previewOrder(899, 897).toList().take(5))
+        assertEquals(listOf(1, 2, 3), previewOrder(3, 0).toList())
+        assertTrue(previewOrder(0, -50).toList().isEmpty())
+        val runs = previewOrder(900, 100, 30).toList()
         assertEquals((101..160).toList() + (70..99).toList(), runs.take(90))
         assertEquals(900, runs.toSet().size)
-        assertEquals(listOf(1, 2, 3), previewOrder(3, 0, 30))
+        assertEquals(listOf(1, 2, 3), previewOrder(3, 0, 30).toList())
+    }
+
+    @Test fun longProjectsCanStartPreparingWithoutPlanningEveryFrame() {
+        val order = previewOrder(Int.MAX_VALUE, 10)
+        assertEquals(listOf(11, 12, 9, 13, 14, 8), order.take(6).toList())
+        assertEquals(listOf(Int.MAX_VALUE - 1), previewOrder(Int.MAX_VALUE, Int.MAX_VALUE).take(1).toList())
     }
 
     @Test fun sparseFramesAreIndependentAndEvictionIsBounded() {

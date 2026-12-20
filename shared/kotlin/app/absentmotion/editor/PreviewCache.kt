@@ -116,7 +116,25 @@ class FrameStore(val first: Int, val budget: Long, private val file: java.io.Fil
         private set
     @Volatile var count = 0
         private set
+    private val spans = java.util.TreeMap<Int, IntRange>()
     private var runsDirty = true
+
+    private fun includeFrame(frame: Int) {
+        val left = spans.floorEntry(frame)?.value
+        val start = if (left != null && left.last == frame - 1) left.first else frame
+        val right = if (frame < Int.MAX_VALUE) spans.remove(frame + 1) else null
+        spans[start] = start..(right?.last ?: frame)
+        runsDirty = true
+    }
+
+    private fun excludeFrame(frame: Int) {
+        val span = checkNotNull(spans.floorEntry(frame)).value
+        spans.remove(span.first)
+        if (span.first < frame) spans[span.first] = span.first until frame
+        if (frame < span.last) spans[frame + 1] = (frame + 1)..span.last
+        runsDirty = true
+    }
+
     private var runsCache: List<IntRange> = emptyList()
     val last: Int get() = synchronized(this) { records.lastKeyOrNull() ?: first - 1 }
     val onDisk: Boolean get() = disk != null
@@ -124,7 +142,8 @@ class FrameStore(val first: Int, val budget: Long, private val file: java.io.Fil
     @Synchronized fun add(frame: ByteArray): Boolean = put(first + count, frame)
 
     @Synchronized fun put(index: Int, frame: ByteArray): Boolean {
-        if (closed || index < first || bytes - (records[index]?.size ?: 0) + frame.size > budget) return false
+        val previous = records[index]
+        if (closed || index < first || bytes - (previous?.size ?: 0) + frame.size > budget) return false
         val target = disk
         val offset = end
         if (target != null) {
@@ -132,11 +151,11 @@ class FrameStore(val first: Int, val budget: Long, private val file: java.io.Fil
             catch (_: java.io.IOException) { return false }
             end += frame.size
         }
-        bytes -= records[index]?.size ?: 0
+        bytes -= previous?.size ?: 0
         records[index] = Record(if (target == null) frame else null, offset, frame.size)
         bytes += frame.size
         count = records.size
-        runsDirty = true
+        if (previous == null) includeFrame(index)
         return true
     }
 
@@ -144,36 +163,38 @@ class FrameStore(val first: Int, val budget: Long, private val file: java.io.Fil
         val iterator = records.entries.iterator()
         while (iterator.hasNext()) {
             val record = iterator.next()
-            if (remove(record.key)) { bytes -= record.value.size; iterator.remove() }
+            if (remove(record.key)) {
+                excludeFrame(record.key)
+                bytes -= record.value.size
+                iterator.remove()
+            }
         }
         count = records.size
-        runsDirty = true
+    }
+
+    @Synchronized fun canFitRaw(at: Int, frame: Int, size: Long): Boolean =
+        size <= budget && (bytes + size <= budget || farther(at, frame) != null)
+
+    private fun farther(at: Int, frame: Int): Int? {
+        if (records.isEmpty()) return null
+        fun distance(f: Int) = if (f >= at) (f - at).toLong() else 2L * (at - f)
+        val victim = if (distance(records.firstKey()) >= distance(records.lastKey())) records.firstKey() else records.lastKey()
+        return victim.takeIf { distance(it) > distance(frame) }
     }
 
     @Synchronized fun evictFarther(at: Int, frame: Int): Boolean {
-        if (records.isEmpty()) return false
-        fun distance(f: Int) = if (f >= at) (f - at).toLong() else 2L * (at - f)
-        val victim = if (distance(records.firstKey()) >= distance(records.lastKey())) records.firstKey() else records.lastKey()
-        if (distance(victim) <= distance(frame)) return false
+        val victim = farther(at, frame) ?: return false
         bytes -= records.remove(victim)!!.size
         count = records.size
-        runsDirty = true
+        excludeFrame(victim)
         return true
     }
 
     @Synchronized fun runs(): List<IntRange> {
         if (!runsDirty) return runsCache
-        val out = ArrayList<IntRange>()
-        var start = -1
-        var end = -2
-        for (k in records.keys) {
-            if (k != end + 1) { if (start >= 0) out += start..end; start = k }
-            end = k
-        }
-        if (start >= 0) out += start..end
-        runsCache = out
+        runsCache = spans.values.toList()
         runsDirty = false
-        return out
+        return runsCache
     }
 
     @Synchronized operator fun contains(frame: Int): Boolean = !closed && records.containsKey(frame)
@@ -192,6 +213,8 @@ class FrameStore(val first: Int, val budget: Long, private val file: java.io.Fil
         closed = true
         runCatching { disk?.close() }
         records.clear()
+        spans.clear()
+        runsCache = emptyList()
         bytes = 0L
         count = 0
         runsDirty = true
@@ -405,33 +428,35 @@ object PreviewCache {
         fun current() = generation == mine && accept() && key == next && state.engine.mediaRevision.value == next.resources
         if (!current() || System.nanoTime() < slowUntilNs) return
         val built = store ?: return
-        val encoder = if (built.raw) null else try { Encoder(width, height) } catch (_: OutOfMemoryError) {
-            slowUntilNs = System.nanoTime() + 30_000_000_000L
-            return
-        }
+        var encoder: Encoder? = null
+        val frameBytes = width.toLong() * height * 4
         try {
-            val order = previewOrder(next.scene.lastFrame, at, if (built.raw) 30 else 1)
-            var index = 0
-            var refused = 0
-            while (index < order.size) {
-                val frame = order[index]
+            for (frame in previewOrder(next.scene.lastFrame, at, if (built.raw) 30 else 1)) {
                 currentCoroutineContext().ensureActive()
                 if (!current()) return
-                if (frame in built) { index++; continue }
-                if (!heapRoom(width.toLong() * height * 12)) return
+                if (frame in built) continue
+                if (built.raw && !built.canFitRaw(at, frame, frameBytes)) break
+                if (!heapRoom(frameBytes * 3)) return
+                if (!built.raw && encoder == null) encoder = Encoder(width, height)
+                val activeEncoder = encoder
                 val started = System.nanoTime()
-                val pixels = state.engine.capturePreviewFrame(next.scene, next.scene.frameStart(frame), width, height, next.accurateBlur, ::current)
-                if (pixels == null) {
-                    if (!built.raw || ++refused >= 20) { refused = 0; index++; continue }
+                var refused = 0
+                var pixels: ByteArray?
+                do {
+                    pixels = state.engine.capturePreviewFrame(next.scene, next.scene.frameStart(frame), width, height, next.accurateBlur, ::current)
+                    if (pixels != null || !built.raw || ++refused >= 20) break
                     delay(50)
-                    continue
-                }
-                refused = 0
-                index++
+                    if (!current() || !heapRoom(frameBytes * 3)) return
+                } while (true)
+                val captured = pixels ?: continue
                 currentCoroutineContext().ensureActive()
                 if (!current()) return
-                val stored = withContext(Dispatchers.Default) { if (encoder == null) pixels.also { flattenOnChecker(it, width, height, cell) } else encoder.encode(pixels, cell, true) } ?: return
+                val stored = withContext(Dispatchers.Default) {
+                    if (activeEncoder == null) captured.also { flattenOnChecker(it, width, height, cell) }
+                    else activeEncoder.encode(captured, cell, true)
+                } ?: return
                 if (!current()) return
+                if (stored.size > built.budget) break
                 while (!built.put(frame, stored)) if (!built.evictFarther(at, frame)) { revise(force = true); return }
                 revise()
                 val elapsed = System.nanoTime() - started

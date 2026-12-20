@@ -7,18 +7,19 @@ import app.absentmotion.model.effects
 import app.absentmotion.model.isMask
 import app.absentmotion.model.leansOnBelow
 
-internal fun previewOrder(last: Int, playhead: Int, run: Int = 1): List<Int> {
+internal fun previewOrder(last: Int, playhead: Int, run: Int = 1): Sequence<Int> {
     val end = last.coerceAtLeast(0)
     val at = playhead.coerceIn(0, end)
     val step = run.coerceAtLeast(1)
-    return buildList {
-        var ahead = at + 1
+    return sequence {
+        var ahead = at
         var behind = at - 1
-        while (ahead <= end || behind >= 0) {
-            repeat(2 * step) { if (ahead <= end) add(ahead++) }
+        while (ahead < end || behind >= 0) {
+            val stop = ahead + minOf(end - ahead, step.coerceAtMost(Int.MAX_VALUE / 2) * 2)
+            while (ahead < stop) yield(++ahead)
             if (behind >= 0) {
                 val from = maxOf(0, behind - step + 1)
-                for (frame in from..behind) add(frame)
+                for (frame in from..behind) yield(frame)
                 behind = from - 1
             }
         }

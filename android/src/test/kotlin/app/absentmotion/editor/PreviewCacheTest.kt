@@ -94,6 +94,33 @@ class PreviewCacheTest {
         assertEquals(listOf(0..2), store.runs())
     }
 
+    @Test fun cachedRangesSplitMergeAndSurviveReplacement() {
+        val store = FrameStore(0, 10)
+        for (frame in listOf(5, 3, 1, 4, 2)) assertTrue(store.put(frame, byteArrayOf(1)))
+        val snapshot = store.runs()
+        assertEquals(listOf(1..5), snapshot)
+        assertTrue(store.put(3, byteArrayOf(1, 2)))
+        assertSame(snapshot, store.runs())
+        store.removeWhere { it == 2 || it == 4 }
+        assertEquals(listOf(1..1, 3..3, 5..5), store.runs())
+        assertEquals(listOf(1..5), snapshot)
+        store.close()
+        assertTrue(store.runs().isEmpty())
+    }
+
+    @Test fun rawFramePreflightMatchesEvictionWithoutDiscardingPictures() {
+        val store = FrameStore(0, 8, raw = true)
+        assertFalse(store.canFitRaw(0, 1, 9))
+        assertTrue(store.canFitRaw(0, 1, 4))
+        store.put(1, ByteArray(4))
+        store.put(3, ByteArray(4))
+        assertFalse(store.canFitRaw(0, 4, 4))
+        assertTrue(store.canFitRaw(0, 2, 4))
+        assertEquals(2, store.count)
+        assertTrue(store.evictFarther(0, 2))
+        assertEquals(listOf(1..1), store.runs())
+    }
+
     @Test fun anyEditQualityOrEmojiChangeOutdatesTheCacheAndUndoBringsItBack() {
         val xml = """<scene width="100" height="100" fps="30" totalTime="1000"><shape id="1" startTime="0" endTime="999"><fillColor value="#ffff0000"/></shape></scene>"""
         val scene = Scene.parse(xml)
