@@ -801,7 +801,7 @@ internal fun feedAudio(codec: MediaCodec, mix: AudioMix, totalUs: Long, stop: At
             val want = minOf(rate / 2L, aacInputFrames(totalUs, delay.get(), rate) - fed).toInt()
             val real = minOf(want.toLong(), (totalFrames - fed).coerceAtLeast(0)).toInt()
             val pcm = if (real == 0) ShortArray(want * channels)
-                else toChannels(mix(fed * 1_000_000 / rate, (fed + real) * 1_000_000 / rate), channels).copyOf(want * channels)
+                else toChannels(mix(fed * 1_000_000 / rate, (fed + real) * 1_000_000 / rate), channels).let { if (it.size == want * channels) it else it.copyOf(want * channels) }
             var offset = 0
             while (offset < pcm.size && !stop.get()) offset += queue(0, pcm, offset)
         }

@@ -28,8 +28,6 @@ import java.io.File
 import java.io.FileDescriptor
 import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -244,15 +242,14 @@ internal suspend fun writePcm(mix: AudioMix, totalUs: Long, rate: Int, file: Fil
     val space = tempExportSpace(file)
     if (space.availableBytes?.let { it < totalFrames * 4 + MinFreeBytes } == true) throw StorageFullException(space)
     file.outputStream().buffered(1 shl 16).use { out ->
+        val block = PcmBlock(rate)
         var frame = 0L
         while (frame < totalFrames) {
             currentCoroutineContext().ensureActive()
             val next = minOf(totalFrames, frame + rate / 2)
             val pcm = mix(frame * 1_000_000 / rate, next * 1_000_000 / rate)
             val wanted = ((next - frame) * 2).toInt()
-            val bytes = ByteBuffer.allocate(wanted * 2).order(ByteOrder.LITTLE_ENDIAN)
-            bytes.asShortBuffer().put(pcm, 0, minOf(pcm.size, wanted))
-            out.write(bytes.array())
+            block.write(out, pcm, wanted)
             frame = next
             progress(frame.toFloat() / totalFrames)
         }
