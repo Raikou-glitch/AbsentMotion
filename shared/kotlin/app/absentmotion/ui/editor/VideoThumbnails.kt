@@ -38,11 +38,11 @@ private data class StripRequest(val uri: String, val version: String?, val tiles
 
 private val thumbnails = BoundedCache<FrameKey, ImageBitmap>(256)
 private val versions = MutableStateFlow(SourceVersions())
-private val uriLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+private val uriLocks = Array(64) { Mutex() }
 private val grabSlots = kotlinx.coroutines.sync.Semaphore(2)
 
 private suspend inline fun <T> withStripLock(uri: String, crossinline block: suspend () -> T): T {
-    val mutex = uriLocks.computeIfAbsent(uri) { Mutex() }
+    val mutex = uriLocks[uri.hashCode() and (uriLocks.size - 1)]
     return mutex.withLock { grabSlots.acquire(); try { block() } finally { grabSlots.release() } }
 }
 
@@ -105,8 +105,13 @@ internal fun thumbnailTimes(layer: Layer, scene: Scene, fromMs: Float, toMs: Flo
 
 internal fun tileReach(tiles: List<Pair<Int, Long>>, index: Int): Long {
     val at = tiles[index].second
-    val gaps = listOfNotNull(tiles.getOrNull(index - 1)?.let { at - it.second }, tiles.getOrNull(index + 1)?.let { it.second - at }).map { kotlin.math.abs(it) }
-    return (gaps.minOrNull() ?: 0L) / 2
+    val left = tiles.getOrNull(index - 1)?.let { kotlin.math.abs(at - it.second) }
+    val right = tiles.getOrNull(index + 1)?.let { kotlin.math.abs(it.second - at) }
+    return when {
+        left == null -> right ?: 0L
+        right == null -> left
+        else -> minOf(left, right)
+    } / 2
 }
 
 internal suspend fun videoFrameSample(context: Context, uri: String, timeUs: Long): ImageBitmap? {

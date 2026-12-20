@@ -52,6 +52,7 @@ class VideoTiming(layer: Layer) {
     private data class Point(val media: Double, val speed: Double, val item: Double)
     private val origin = layer.mediaFill?.inTime?.toDouble() ?: layer.node["inTime"]?.finiteDouble() ?: 0.0
     private val points: List<Point>
+    private val originItem: Double
     private val remap = layer.node.child("timeRemap")
     private val span = (layer.endTime - layer.startTime).toDouble().coerceAtLeast(1.0)
 
@@ -66,13 +67,17 @@ class VideoTiming(layer: Layer) {
             samples += 0.0 to ((map?.get("value")?.toDoubleOrNull()?.takeIf { it.isFinite() } ?: layer.node["speed"]?.toDoubleOrNull()?.takeIf { it.isFinite() } ?: 1.0).coerceIn(SLOWEST_SPEED.toDouble(), FASTEST_SPEED.toDouble()))
         } else {
             samples += keys.first().t.toDouble() / 1_000_000 to keys.first().v.toDouble().coerceIn(MIN_SPEED, FASTEST_SPEED.toDouble())
-            for ((a, b) in keys.zipWithNext()) {
+            for (index in 1 until keys.size) {
+                val a = keys[index - 1]
+                val b = keys[index]
+                val startSpeed = a.v.toDouble()
+                val delta = b.v.toDouble() - startSpeed
                 val easing = Easing.parse(b.e)
                 val count = if (easing.isLinear) 1 else ceil((b.t - a.t) / 50_000_000.0).toInt().coerceIn(1, 250)
                 val eased = if (easing.isLinear) null else NativeEngine.ease(easing.toString(), FloatArray(count) { (it + 1).toFloat() / count })
                 for (i in 1..count) {
                     val u = i.toFloat() / count
-                    val value = a.v.toDouble() + (b.v.toDouble() - a.v.toDouble()) * (eased?.get(i - 1) ?: u)
+                    val value = startSpeed + delta * (eased?.get(i - 1) ?: u)
                     samples += (a.t + (b.t - a.t) * u).toDouble() / 1_000_000 to value.coerceIn(MIN_SPEED, FASTEST_SPEED.toDouble())
                 }
             }
@@ -82,6 +87,7 @@ class VideoTiming(layer: Layer) {
             if (i > 0) item += 2 * (media - samples[i - 1].first) / (speed + samples[i - 1].second)
             Point(media, speed, item)
         }
+        originItem = itemAt(origin)
     }
 
     private fun itemAt(media: Double): Double {
@@ -89,8 +95,8 @@ class VideoTiming(layer: Layer) {
         if (!media.isFinite()) return if (media > 0.0) last.item else first.item
         if (media <= first.media) return first.item + (media - first.media) / first.speed
         if (media >= last.media) return last.item + (media - last.media) / last.speed
-        val next = points.indexOfFirst { it.media > media }
-        if (next <= 0) return last.item
+        val next = points.partitionIndex { it.media <= media }
+        if (next == 0 || next == points.size) return last.item
         val a = points[next - 1]; val b = points[next]
         val acceleration = (b.speed - a.speed) / (b.item - a.item)
         val distance = media - a.media
@@ -104,29 +110,39 @@ class VideoTiming(layer: Layer) {
         if (!item.isFinite()) return if (item > 0.0) last.media else first.media
         if (item <= first.item) return first.media + (item - first.item) * first.speed
         if (item >= last.item) return last.media + (item - last.item) * last.speed
-        val next = points.indexOfFirst { it.item > item }
-        if (next <= 0) return last.media
+        val next = points.partitionIndex { it.item <= item }
+        if (next == 0 || next == points.size) return last.media
         val a = points[next - 1]; val b = points[next]
         val elapsed = item - a.item
         return a.media + a.speed * elapsed + (b.speed - a.speed) * elapsed * elapsed / (2 * (b.item - a.item))
     }
 
-    fun mediaMs(localMs: Double): Double = remapped(localMs) ?: mediaAt(itemAt(origin) + localMs)
+    fun mediaMs(localMs: Double): Double = remapped(localMs) ?: mediaAt(originItem + localMs)
     fun localMs(mediaMs: Double): Double {
-        if (remap == null) return itemAt(mediaMs) - itemAt(origin)
-        return (0..400).map { span * it / 400 }.minBy { abs(remapped(it)!! - mediaMs) }
+        if (remap == null) return itemAt(mediaMs) - originItem
+        var best = 0.0
+        var distance = abs(remapped(best)!! - mediaMs)
+        for (i in 1..400) {
+            val time = span * i / 400
+            val candidate = abs(remapped(time)!! - mediaMs)
+            if (candidate < distance) {
+                distance = candidate
+                best = time
+            }
+        }
+        return best
     }
     fun speed(localMs: Double): Float {
         if (remap != null) {
             val at = localMs.coerceIn(1.0, maxOf(1.0, span - 1))
             return (abs(remapped(at + 1)!! - remapped(at - 1)!!) / 2).toFloat()
         }
-        val item = itemAt(origin) + localMs
+        val item = originItem + localMs
         if (!item.isFinite()) return if (item > 0.0) points.last().speed.toFloat() else points.first().speed.toFloat()
         if (item <= points.first().item) return points.first().speed.toFloat()
         if (item >= points.last().item) return points.last().speed.toFloat()
-        val next = points.indexOfFirst { it.item > item }
-        if (next <= 0) return points.last().speed.toFloat()
+        val next = points.partitionIndex { it.item <= item }
+        if (next == 0 || next == points.size) return points.last().speed.toFloat()
         val a = points[next - 1]; val b = points[next]
         return (a.speed + (b.speed - a.speed) * (item - a.item) / (b.item - a.item)).toFloat()
     }

@@ -37,10 +37,25 @@ value class Scene(val node: XmlNode) {
             return cache.media ?: node.children.mapNotNull { if (it.name == "media") MediaDeclaration(it) else null }.also { cache.media = it }
         }
 
-    fun media(uri: String): MediaDeclaration? = media.firstOrNull { it.uri == uri }
+    fun media(uri: String): MediaDeclaration? {
+        val cache = node.sceneCache()
+        cache.mediaByUri?.let { return it[uri] }
+        val declarations = media
+        if (declarations.size < 8) return declarations.firstOrNull { it.uri == uri }
+        val index = HashMap<String, MediaDeclaration>(declarations.size)
+        for (entry in declarations) index.putIfAbsent(entry.uri, entry)
+        cache.mediaByUri = index
+        return index[uri]
+    }
     fun isMissing(uri: String): Boolean = media(uri)?.node?.get("missing") == "true"
 
-    val bookmarks: List<Int> get() = node.children.filter { it.name == "bookmark" }.mapNotNull { it["t"]?.toIntOrNull() }.sorted()
+    val bookmarks: List<Int>
+        get() {
+            val cache = node.sceneCache()
+            return cache.bookmarks ?: node.children.mapNotNull {
+                if (it.name == "bookmark") it["t"]?.toIntOrNull() else null
+            }.sorted().also { cache.bookmarks = it }
+        }
 
     fun withBookmarkToggled(frame: Int): Scene {
         val here = { n: XmlNode -> n.name == "bookmark" && n["t"]?.toIntOrNull()?.let { frameAt(it) == frame } == true }
@@ -471,7 +486,7 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
         fun walk(n: XmlNode) {
             if (n.name == "speedMap") {
                 if (scope?.ref != SpeedRef) return
-                val timing = VideoTiming(this)
+                val timing = videoTiming
                 n.keyframes.forEach { out.add(startTime + timing.localMs(it.t.toDouble() / 1_000_000).roundToInt()) }
             } else if (n.name == "kf") n["t"]?.finiteFloat()?.let { out.add(timeOf(it)) }
             else if (n.name != "scene") n.children.forEach(::walk)

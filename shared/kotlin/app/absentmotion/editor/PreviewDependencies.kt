@@ -26,9 +26,15 @@ internal fun previewOrder(last: Int, playhead: Int, run: Int = 1): Sequence<Int>
     }
 }
 
-private fun XmlNode.visual(): XmlNode = copy(attrs = attrs - setOf("label", "lock"), children = children.map { it.visual() })
-
-private fun sameVisual(a: XmlNode?, b: XmlNode?): Boolean = a === b || a != null && b != null && a.visual() == b.visual()
+private fun sameVisual(a: XmlNode?, b: XmlNode?): Boolean {
+    if (a === b) return true
+    if (a == null || b == null || a.name != b.name || a.text != b.text || a.children.size != b.children.size) return false
+    if (a.attrs !== b.attrs) {
+        for ((key, value) in a.attrs) if (key != "label" && key != "lock" && b[key] != value) return false
+        for (key in b.attrs.keys) if (key != "label" && key != "lock" && key !in a.attrs) return false
+    }
+    return a.children.indices.all { sameVisual(a.children[it], b.children[it]) }
+}
 
 private fun Scene.visualLayers(): List<Layer> = layers.filter { it.kind != "audio" }
 
@@ -39,16 +45,25 @@ private fun Scene.visualHeader(): XmlNode = node.copy(
 
 private fun Layer.drivesEverything(): Boolean = kind == "camera" || kind == "light"
 
-private fun XmlNode.references(): Set<String> = buildSet {
+private fun XmlNode.addReferences(id: String, users: HashMap<String, MutableSet<String>>) {
+    fun add(ref: String) {
+        users.getOrPut(ref) { mutableSetOf() } += id
+    }
     fun walk(node: XmlNode) {
-        for (key in listOf("parent", "pathLayer")) node[key]?.takeIf { it != "0" }?.let(::add)
+        node["parent"]?.takeIf { it != "0" }?.let(::add)
+        node["pathLayer"]?.takeIf { it != "0" }?.let(::add)
         if (node.name == "valueLink") node["layer"]?.let(::add)
         node.children.forEach(::walk)
     }
-    walk(this@references)
+    walk(this)
 }
 
-private fun XmlNode.innerIds(): List<String> = children.flatMap { c -> listOfNotNull(c["id"]?.takeIf { c.name in Scene.LAYER_TAGS }) + c.innerIds() }
+private fun XmlNode.enqueueInnerIds(queue: ArrayDeque<String>) {
+    for (child in children) {
+        if (child.name in Scene.LAYER_TAGS) child["id"]?.let(queue::addLast)
+        child.enqueueInnerIds(queue)
+    }
+}
 
 private fun XmlNode.followsBeats(): Boolean = children.any { c ->
     c.name == "effect" && c["hidden"] != "true" && (c["id"] == "absent.particles" || c["id"]?.startsWith("absent.beat") == true) || c.followsBeats()
@@ -79,15 +94,28 @@ internal fun previewDirtyRanges(before: Scene, after: Scene): List<IntRange> {
     if (old.size == next.size && old.indices.all { sameVisual(old[it].node, next[it].node) }) return emptyList()
     val oldIds = old.map { it.id }
     val newIds = next.map { it.id }
-    if (oldIds.filter { it in newIds } != newIds.filter { it in oldIds }) return whole
+    if (oldIds != newIds) {
+        val oldSet = oldIds.toHashSet()
+        val newSet = newIds.toHashSet()
+        if (oldIds.filter { it in newSet } != newIds.filter { it in oldSet }) return whole
+    }
     val previous = old.associateBy { it.id.toString() }
     val current = next.associateBy { it.id.toString() }
     val users = HashMap<String, MutableSet<String>>()
-    for (layer in old + next) for (ref in layer.node.references()) users.getOrPut(ref) { mutableSetOf() } += layer.id.toString()
+    for (layer in old) layer.node.addReferences(layer.id.toString(), users)
+    for (layer in next) {
+        val id = layer.id.toString()
+        if (previous[id]?.node !== layer.node) layer.node.addReferences(id, users)
+    }
     before.addBelowUsers(users)
     after.addBelowUsers(users)
     val dirty = (previous.keys + current.keys).filter { !sameVisual(previous[it]?.node, current[it]?.node) }.toMutableSet()
-    val queue = ArrayDeque(dirty.flatMap { id -> listOf(id) + listOfNotNull(previous[id], current[id]).flatMap { it.node.innerIds() } })
+    val queue = ArrayDeque<String>()
+    for (id in dirty) {
+        queue.addLast(id)
+        previous[id]?.node?.enqueueInnerIds(queue)
+        current[id]?.node?.enqueueInnerIds(queue)
+    }
     while (queue.isNotEmpty()) users[queue.removeFirst()]?.forEach { if (dirty.add(it)) queue.addLast(it) }
     if (dirty.any { id -> listOfNotNull(previous[id], current[id]).any { it.drivesEverything() } }) return whole
     val last = maxOf(before.lastFrame, after.lastFrame)

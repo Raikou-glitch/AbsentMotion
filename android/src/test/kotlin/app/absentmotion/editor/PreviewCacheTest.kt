@@ -94,6 +94,20 @@ class PreviewCacheTest {
         assertEquals(listOf(0..2), store.runs())
     }
 
+    @Test fun overlappingInvalidationsAndTrimmingKeepExactBytesAndRanges() {
+        val store = FrameStore(0, 1000)
+        repeat(20) { store.put(it, ByteArray(4)) }
+        store.invalidate(listOf(4..8, 1..5, 10..11, 100..110), 15)
+        assertEquals(listOf(0..0, 9..9, 12..15), store.runs())
+        assertEquals(24L, store.bytes)
+        assertEquals(6, store.count)
+        store.invalidate(listOf(0..15), 15)
+        assertTrue(store.runs().isEmpty())
+        assertEquals(0L, store.bytes)
+        assertTrue(store.put(2, byteArrayOf(1)))
+        assertEquals(listOf(2..2), store.runs())
+    }
+
     @Test fun cachedRangesSplitMergeAndSurviveReplacement() {
         val store = FrameStore(0, 10)
         for (frame in listOf(5, 3, 1, 4, 2)) assertTrue(store.put(frame, byteArrayOf(1)))

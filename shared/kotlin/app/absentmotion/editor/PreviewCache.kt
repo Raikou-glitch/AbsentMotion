@@ -159,6 +159,32 @@ class FrameStore(val first: Int, val budget: Long, private val file: java.io.Fil
         return true
     }
 
+    @Synchronized internal fun invalidate(ranges: List<IntRange>, lastFrame: Int) {
+        if (records.isEmpty()) return
+        if (lastFrame < records.firstKey() || ranges.any { it.first <= records.firstKey() && it.last >= records.lastKey() }) {
+            records.clear()
+            spans.clear()
+            runsCache = emptyList()
+            runsDirty = false
+            count = 0
+            bytes = 0L
+            return
+        }
+        fun erase(entries: MutableIterator<MutableMap.MutableEntry<Int, Record>>) {
+            while (entries.hasNext()) {
+                val record = entries.next()
+                excludeFrame(record.key)
+                bytes -= record.value.size
+                entries.remove()
+            }
+        }
+        for (range in ranges) {
+            if (!range.isEmpty()) erase(records.subMap(range.first, true, range.last, true).entries.iterator())
+        }
+        if (records.isNotEmpty() && records.lastKey() > lastFrame) erase(records.tailMap(lastFrame, false).entries.iterator())
+        count = records.size
+    }
+
     @Synchronized fun removeWhere(remove: (Int) -> Boolean) {
         val iterator = records.entries.iterator()
         while (iterator.hasNext()) {
@@ -397,7 +423,7 @@ object PreviewCache {
         val dirty = withContext(Dispatchers.Default) { previewDirtyRanges(previous.scene, next.scene) }
         currentCoroutineContext().ensureActive()
         if (key !== previous) return
-        store?.removeWhere { frame -> dirty.any { frame in it } || frame > next.scene.lastFrame }
+        store?.invalidate(dirty, next.scene.lastFrame)
         if (dirty.isNotEmpty()) player?.drop()
         key = next
         revise(force = true)
@@ -706,7 +732,7 @@ object PreviewCache {
             }
             if (level == RUNNING_CRITICAL && automatic) {
                 generation++
-                store?.removeWhere { true }
+                store?.invalidate(emptyList(), -1)
                 player?.drop()
                 slowUntilNs = System.nanoTime() + 30_000_000_000L
                 revise(force = true)

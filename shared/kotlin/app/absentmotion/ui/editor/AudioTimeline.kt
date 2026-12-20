@@ -4,6 +4,7 @@ import app.absentmotion.model.finiteDouble
 import app.absentmotion.model.loopStart
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
@@ -30,7 +31,9 @@ private val AudioShadow get() = Am.PreviewBg
 @Composable
 internal fun LoadWaveforms(scene: Scene) {
     val context = LocalContext.current
-    val uris = scene.layers.filter { it.kind == "audio" }.mapNotNull { it.node["src"] }.toSet()
+    val uris = remember(scene) {
+        buildSet { for (layer in scene.layers) if (layer.kind == "audio") layer.node["src"]?.let { add(it) } }
+    }
     LaunchedEffect(uris) { uris.forEach { Waveforms.request(context, it) } }
 }
 
@@ -64,15 +67,21 @@ internal fun DrawScope.drawAudioBar(outline: Path, layer: Layer, left: Float, ri
         val column = 2.dp.toPx()
         val room = (bottom - top) / 2 - 3.dp.toPx()
         var x = left + column * kotlin.math.floor((from - left) / column)
+        var raw = timing.mediaMs((x - left) / pxPerMs.toDouble())
+        val minimum = 0.5.dp.toPx()
+        val wave = AudioWave
         while (x < to) {
-            val raw = timing.mediaMs((x - left) / pxPerMs.toDouble())
+            val nextX = x + column
+            if (nextX <= x) break
+            val next = timing.mediaMs((nextX - left) / pxPerMs.toDouble())
             val a = span?.let { inMs + ((raw - inMs) % it + it) % it } ?: raw
-            val b = a + timing.mediaMs((x + column - left) / pxPerMs.toDouble()) - raw
+            val b = a + next - raw
             if (a >= inMs && a < outMs) {
-                val half = max(0.5.dp.toPx(), peaks.peak(a, max(a, b)) * room)
-                drawLine(AudioWave, Offset(x + column / 2, centre - half), Offset(x + column / 2, centre + half), column * 0.6f)
+                val half = max(minimum, peaks.peak(a, max(a, b)) * room)
+                drawLine(wave, Offset(x + column / 2, centre - half), Offset(x + column / 2, centre + half), column * 0.6f)
             }
-            x += column
+            x = nextX
+            raw = next
         }
     }
 }

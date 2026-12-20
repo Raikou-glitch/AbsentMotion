@@ -126,8 +126,8 @@ fun XmlNode.valueAt(time: Float): String? {
     val t = loopTime(time, keys.first().t, keys.last().t)
     if (!t.isFinite() || t <= keys.first().t) return keys.first().v
     if (t >= keys.last().t) return keys.last().v
-    val next = keys.indexOfFirst { it.t > t }
-    if (next <= 0) return keys.last().v
+    val next = keys.partitionIndex { it.t <= t }
+    if (next == 0 || next == keys.size) return keys.last().v
     val a = keys[next - 1]
     val b = keys[next]
     val u = (t - a.t) / (b.t - a.t)
@@ -224,11 +224,15 @@ fun XmlNode.withValueAt(t: Float, value: String, snap: ClosedFloatingPointRange<
             })
         }
     }
-    val here = keys.indexOfFirst { it.t in snap }
+    val here = keyframeAt(snap)
     return withKeyframes(if (here >= 0) keys.toMutableList().also { it[here] = it[here].copy(v = value) } else keys + Keyframe(t, value))
 }
 
-fun XmlNode.keyframeAt(snap: ClosedFloatingPointRange<Float>): Int = keyframes.indexOfFirst { it.t in snap }
+fun XmlNode.keyframeAt(snap: ClosedFloatingPointRange<Float>): Int {
+    val keys = keyframes
+    val at = keys.partitionIndex { it.t < snap.start }
+    return if (at < keys.size && keys[at].t in snap) at else -1
+}
 
 fun XmlNode.withKeyframeToggled(t: Float, snap: ClosedFloatingPointRange<Float>): XmlNode {
     if (fullyLinked((valueAt(t) ?: this["value"])?.split(",")?.size ?: 1)) return this

@@ -33,29 +33,17 @@ class AudioPeaks(val data: ByteArray) {
         if (data.isEmpty()) return 0f
         val a = (fromMs / BIN_MS).toInt().coerceIn(0, data.size - 1)
         val b = (toMs / BIN_MS).toInt().coerceIn(a, data.size - 1)
-        val span = b - a + 1
+        var i = a
         var best = 0
-        if (span >= 512) {
-            val la = a / 256
-            val lb = b / 256
-            if (lb - la >= 2) {
-                for (i in a until (la + 1) * 256) best = maxOf(best, data[i].toInt() and 0xFF)
-                for (i in la + 1 until lb) best = maxOf(best, lod256[i].toInt() and 0xFF)
-                for (i in lb * 256..b) best = maxOf(best, data[i].toInt() and 0xFF)
-                return best / 255f
+        while (i <= b) {
+            val value = when {
+                i % 256 == 0 && b - i >= 255 -> lod256[i / 256].also { i += 256 }
+                i % 16 == 0 && b - i >= 15 -> lod16[i / 16].also { i += 16 }
+                else -> data[i++]
             }
+            best = maxOf(best, value.toInt() and 0xFF)
+            if (best == 255) return 1f
         }
-        if (span >= 32) {
-            val la = a / 16
-            val lb = b / 16
-            if (lb - la >= 2) {
-                for (i in a until (la + 1) * 16) best = maxOf(best, data[i].toInt() and 0xFF)
-                for (i in la + 1 until lb) best = maxOf(best, lod16[i].toInt() and 0xFF)
-                for (i in lb * 16..b) best = maxOf(best, data[i].toInt() and 0xFF)
-                return best / 255f
-            }
-        }
-        for (i in a..b) best = maxOf(best, data[i].toInt() and 0xFF)
         return best / 255f
     }
 

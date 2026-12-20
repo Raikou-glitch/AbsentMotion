@@ -1,5 +1,8 @@
 package app.absentmotion.ui.editor
 
+import app.absentmotion.model.forVisibleTimes
+import app.absentmotion.model.nearestFrame
+import app.absentmotion.model.partitionIndex
 import app.absentmotion.model.withEdgeMotions
 import app.absentmotion.ui.AppDialog
 import app.absentmotion.ui.adaptive.deskLayout
@@ -2385,12 +2388,17 @@ private fun DrawScope.drawTimeline(view: TimelineView, measurer: TextMeasurer, s
         }
     }
     val marks = state.scene.bookmarks
-    val onBookmark = marks.any { state.scene.frameAt(it) == state.frame }
+    val playhead = state.frame
+    val scene = state.scene
+    val firstMark = marks.partitionIndex { scene.frameAt(it) < playhead }
+    val onBookmark = firstMark < marks.size && scene.frameAt(marks[firstMark]) == playhead
+    val margin = 10.dp.toPx()
+    val endX = size.width + margin
     if (desktop) {
-        clipRect(left = view.headerWidth) { for (ms in marks) drawBookmark(time.x(ms.toFloat()), outline) }
+        clipRect(left = view.headerWidth) { marks.forVisibleTimes(-margin, endX, { time.x(it.toFloat()) }) { _, x -> drawBookmark(x, outline) } }
         if (time.originX in view.headerWidth..size.width) drawPlayhead(time.originX, TimelineMath.timecode(state.playheadFrame, fps), measurer, styles, outline, onBookmark, view.headerWidth + PillInset.toPx(), note)
     } else {
-        for (ms in marks) drawBookmark(time.x(ms.toFloat()), outline)
+        marks.forVisibleTimes(-margin, endX, { time.x(it.toFloat()) }) { _, x -> drawBookmark(x, outline) }
         drawPlayhead(time.originX, TimelineMath.timecode(state.playheadFrame, fps), measurer, styles, outline, onBookmark, note = note)
     }
 }
@@ -2691,20 +2699,26 @@ private fun DrawScope.drawBar(outline: Path, left: Float, right: Float, top: Flo
             val tileHeight = (bottom - top).roundToInt().coerceAtLeast(1)
             val tileWidth = (tileHeight.toFloat() * picture.size.width / picture.size.height).roundToInt().coerceAtLeast(1)
             var x = left + tileWidth * floor((from - left) / tileWidth)
+            var index = -1
             while (x < to) {
                 val projectTime = startTime + (x - left) / pxPerMs
-                val frame = picture.frames.lastOrNull { it.first <= projectTime + 1 }?.second
+                while (index < picture.frames.lastIndex && picture.frames[index + 1].first <= projectTime + 1) index++
+                val frame = picture.frames.getOrNull(index)?.second
                 val bitmap = frame ?: picture.bitmap
                 drawImage(bitmap, srcOffset = if (frame == null) picture.offset else IntOffset.Zero,
                     srcSize = if (frame == null) picture.size else IntSize(bitmap.width, bitmap.height),
                     dstOffset = IntOffset(x.roundToInt(), top.roundToInt()), dstSize = IntSize(tileWidth, tileHeight))
-                x += tileWidth
+                val next = x + tileWidth
+                if (next <= x) break
+                x = next
             }
         } else if (stripe >= 2f) {
             var x = left + stripe * (2 * floor((from - left) / (2 * stripe)) + 1)
             while (x < to) {
                 drawRect(if (camera) CameraStripe else if (text) TextStripe else BarStripe, Offset(x, top), Size(stripe, bottom - top))
-                x += 2 * stripe
+                val next = x + 2 * stripe
+                if (next <= x) break
+                x = next
             }
         }
     }
@@ -2712,11 +2726,11 @@ private fun DrawScope.drawBar(outline: Path, left: Float, right: Float, top: Flo
 
 private fun DrawScope.drawKeyframes(frames: List<Int>, scene: Scene, selected: Boolean, frame: Int, time: TimeScale, left: Float, right: Float, centre: Float, outline: Path, appear: Float = 1f, held: Int? = null, hoverKey: Int? = null) {
     if (frames.isEmpty()) return
-    val grabbed = held?.let { h -> frames.minByOrNull { abs(it - h) } }
+    val grabbed = held?.let { frames.nearestFrame(it) }
+    val margin = KeyHere.width.toPx()
     clipRect(left = max(left, 0f), right = min(right, size.width)) {
-        for (keyFrame in frames) {
-            val x = time.x(scene.frameStart(keyFrame).toFloat())
-            if (x < -KeyHere.width.toPx() || x > size.width + KeyHere.width.toPx()) continue
+        val fps = scene.fps
+        frames.forVisibleTimes(-margin, size.width + margin, { time.x((it * 1000L / fps).toInt().toFloat()) }) { keyFrame, x ->
             val here = selected && (keyFrame == frame || keyFrame == grabbed)
             val grow = (if (selected) 0.7f + 0.3f * appear else 1f) * if (deskLayout && keyFrame == hoverKey) 1.25f else 1f
             val half = (if (here) KeyHere else if (selected) KeyOther else KeyFaint).let { Offset(it.width.toPx() / 2 * grow, it.height.toPx() / 2 * grow) }
@@ -2728,7 +2742,7 @@ private fun DrawScope.drawKeyframes(frames: List<Int>, scene: Scene, selected: B
             outline.close()
             if (!selected) {
                 drawPath(outline, Color.White.copy(alpha = 0.7f))
-                continue
+                return@forVisibleTimes
             }
             drawPath(outline, Color.Black, style = Stroke(1.4.dp.toPx()))
             drawPath(outline, if (here) Am.Accent else Color.White)
@@ -2740,9 +2754,8 @@ private fun DrawScope.drawOtherKeys(frames: List<Int>, scene: Scene, time: TimeS
     if (frames.isEmpty()) return
     val half = Offset(KeyFaint.width.toPx() / 2, KeyFaint.height.toPx() / 2)
     clipRect(left = max(left, 0f), right = min(right, size.width)) {
-        for (keyFrame in frames) {
-            val x = time.x(scene.frameStart(keyFrame).toFloat())
-            if (x < -half.x || x > size.width + half.x) continue
+        val fps = scene.fps
+        frames.forVisibleTimes(-half.x, size.width + half.x, { time.x((it * 1000L / fps).toInt().toFloat()) }) { _, x ->
             outline.rewind()
             outline.moveTo(x, centre - half.y)
             outline.lineTo(x + half.x, centre)
