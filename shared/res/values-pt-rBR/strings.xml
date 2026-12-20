@@ -2491,7 +2491,7 @@
     <string name="preview_fast_blur">Desfoque\nrápido</string>
     <string name="settings_auto_proxies">Criar proxies de vídeos grandes</string>
     <string name="settings_background_preview">Pré-renderizar a pré-visualização em repouso</string>
-    <string name="settings_lighter_preview">Prévia mais leve para este computador</string>
+    <string name="settings_lighter_preview">Modo para dispositivos menos potentes</string>
     <string name="settings_proxy_size">Tamanho do proxy</string>
     <string name="settings_proxy_limit">Limite de armazenamento do proxy</string>
     <string name="settings_delete_proxies">Excluir proxies</string>

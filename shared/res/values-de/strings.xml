@@ -2460,7 +2460,7 @@
     <string name="preview_fast_blur">Schnelle\nUnschärfe</string>
     <string name="settings_auto_proxies">Proxys für große Videos erstellen</string>
     <string name="settings_background_preview">Vorschau im Leerlauf vorrendern</string>
-    <string name="settings_lighter_preview">Leichtere Vorschau für diesen Computer</string>
+    <string name="settings_lighter_preview">Modus für schwächere Geräte</string>
     <string name="settings_proxy_size">Proxy-Größe</string>
     <string name="settings_proxy_limit">Proxy-Speicherlimit</string>
     <string name="settings_delete_proxies">Proxys löschen</string>

@@ -2460,7 +2460,7 @@
     <string name="preview_fast_blur">Snelle\nonscherpte</string>
     <string name="settings_auto_proxies">Proxy’s maken van grote video’s</string>
     <string name="settings_background_preview">Voorbeeld vooraf renderen als de app inactief is</string>
-    <string name="settings_lighter_preview">Lichtere voorvertoning voor deze computer</string>
+    <string name="settings_lighter_preview">Modus voor minder krachtige apparaten</string>
     <string name="settings_proxy_size">Proxygrootte</string>
     <string name="settings_proxy_limit">Proxyopslaglimiet</string>
     <string name="settings_delete_proxies">Proxy’s verwijderen</string>

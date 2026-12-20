@@ -2460,7 +2460,7 @@
     <string name="preview_fast_blur">Mabilis\nBlur</string>
     <string name="settings_auto_proxies">Gumawa ng mga proxy ng malalaking video</string>
     <string name="settings_background_preview">I-pre-render ang preview habang nakatigil</string>
-    <string name="settings_lighter_preview">Mas magaan na preview para sa computer na ito</string>
+    <string name="settings_lighter_preview">Mode para sa mahihinang device</string>
     <string name="settings_proxy_size">Laki ng proxy</string>
     <string name="settings_proxy_limit">Limitasyon sa storage ng proxy</string>
     <string name="settings_delete_proxies">Burahin ang mga proxy</string>

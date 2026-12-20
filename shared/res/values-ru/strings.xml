@@ -2522,7 +2522,7 @@
     <string name="preview_fast_blur">Быстрое\nразмытие</string>
     <string name="settings_auto_proxies">Создавать прокси для больших видео</string>
     <string name="settings_background_preview">Предрендер предпросмотра в простое</string>
-    <string name="settings_lighter_preview">Облегчённый предпросмотр для этого компьютера</string>
+    <string name="settings_lighter_preview">Режим для слабых устройств</string>
     <string name="settings_proxy_size">Размер прокси</string>
     <string name="settings_proxy_limit">Лимит хранилища прокси</string>
     <string name="settings_delete_proxies">Удалить прокси</string>

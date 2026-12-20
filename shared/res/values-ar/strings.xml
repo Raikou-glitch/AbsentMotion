@@ -2584,7 +2584,7 @@
     <string name="preview_fast_blur">ضبابية\nسريعة</string>
     <string name="settings_auto_proxies">إنشاء بدائل (proxy) لمقاطع الفيديو الكبيرة</string>
     <string name="settings_background_preview">تصيير المعاينة مسبقًا أثناء الخمول</string>
-    <string name="settings_lighter_preview">معاينة أخف لهذا الكمبيوتر</string>
+    <string name="settings_lighter_preview">وضع الأجهزة محدودة الإمكانات</string>
     <string name="settings_proxy_size">حجم البديل</string>
     <string name="settings_proxy_limit">حد تخزين البديل</string>
     <string name="settings_delete_proxies">حذف البدائل</string>

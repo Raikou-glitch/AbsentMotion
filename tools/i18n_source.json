@@ -6751,7 +6751,7 @@
  "settings_level_high": "High",
  "settings_level_low": "Low",
  "settings_level_ultra": "Ultra",
- "settings_lighter_preview": "Lighter preview for this computer",
+ "settings_lighter_preview": "Low-end mode",
  "settings_media": "Media engine",
  "settings_media_ffamp": "FFamp",
  "settings_media_hint": "FFamp is AbsentMotion's own engine for videos and sounds: faster, and it opens more file types. Standard uses the phone's own decoders. A change takes effect the next time AbsentMotion starts.",

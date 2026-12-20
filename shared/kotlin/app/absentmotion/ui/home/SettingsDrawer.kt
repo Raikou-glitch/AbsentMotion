@@ -370,7 +370,7 @@ internal fun PlaybackSettings(settings: AppSettings) {
 
 @Composable
 internal fun PreviewRows(settings: AppSettings) {
-    if (DESK && settings.weakComputer) {
+    if (DESK || app.absentmotion.platform.PlatformFeatures.proxies) {
         SwitchRow(stringResource(R.string.settings_lighter_preview), settings.lighterPreview, enabled = true) { settings.lighterPreview = it }
         Divider(10.dp)
     }

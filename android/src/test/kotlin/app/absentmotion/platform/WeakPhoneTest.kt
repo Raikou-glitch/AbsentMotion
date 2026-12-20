@@ -6,6 +6,8 @@ import org.junit.Test
 
 class WeakPhoneTest {
     @Test fun lowMemoryOrASlowGpuMakesAPhoneWeak() {
+        assertTrue(weakPhone(1850, 256, ""))
+        assertTrue(weakPhone(5700, 512, "Mali-G52 MC2"))
         assertTrue(weakPhone(3700, 512, ""))
         assertTrue(weakPhone(7600, 384, ""))
         assertTrue(weakPhone(7600, 512, "Mali-G57 (Vulkan 1.1.0, driver 1.0.0, graphite)"))

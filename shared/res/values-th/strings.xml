@@ -2429,7 +2429,7 @@
     <string name="preview_fast_blur">เบลอ\nเร็ว</string>
     <string name="settings_auto_proxies">สร้างพร็อกซีของวิดีโอขนาดใหญ่</string>
     <string name="settings_background_preview">เรนเดอร์ตัวอย่างล่วงหน้าขณะไม่ได้ใช้งาน</string>
-    <string name="settings_lighter_preview">พรีวิวแบบเบากว่าสำหรับคอมพิวเตอร์เครื่องนี้</string>
+    <string name="settings_lighter_preview">โหมดสำหรับอุปกรณ์สเปกต่ำ</string>
     <string name="settings_proxy_size">ขนาดพร็อกซี</string>
     <string name="settings_proxy_limit">ขีดจำกัดพื้นที่เก็บพร็อกซี</string>
     <string name="settings_delete_proxies">ลบพร็อกซี</string>

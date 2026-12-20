@@ -2522,7 +2522,7 @@
     <string name="preview_fast_blur">Швидке\nрозмиття</string>
     <string name="settings_auto_proxies">Створювати проксі для великих відео</string>
     <string name="settings_background_preview">Рендерити попередній перегляд у фоні</string>
-    <string name="settings_lighter_preview">Полегшений попередній перегляд для цього комп’ютера</string>
+    <string name="settings_lighter_preview">Режим для слабких пристроїв</string>
     <string name="settings_proxy_size">Розмір проксі</string>
     <string name="settings_proxy_limit">Ліміт сховища проксі</string>
     <string name="settings_delete_proxies">Видалити проксі</string>

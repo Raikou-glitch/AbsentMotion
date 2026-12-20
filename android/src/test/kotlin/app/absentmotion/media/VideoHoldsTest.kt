@@ -1,10 +1,18 @@
 package app.absentmotion.media
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VideoHoldsTest {
+    @Test fun idleDecodersRespectHardwareAndPreviewSettings() {
+        assertEquals(4, spareDecoderLimit(lowRam = false, lighter = false))
+        assertEquals(1, spareDecoderLimit(lowRam = false, lighter = true))
+        assertEquals(0, spareDecoderLimit(lowRam = true, lighter = true))
+        assertEquals(0, spareDecoderLimit(lowRam = true, lighter = false))
+    }
+
     @Test fun aCancelledSizeSampleLeavesTheNewExportsDecodersOpen() {
         val holds = VideoHolds()
         assertTrue(holds.closes(holds.hold(export = false)))

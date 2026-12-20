@@ -59,6 +59,12 @@ object DebugFrameInterpolation {
 internal fun videoUnavailable(name: String, failure: Exception): ExportError = (failure as? ExportError)?.takeIf { it.text.id == R.string.media_error_video_unavailable }
     ?: ExportError(txt(R.string.media_error_video_unavailable, listOf("$name:", (failure as? ExportError)?.text ?: txt(R.string.media_error_read_frames))))
 
+internal fun spareDecoderLimit(lowRam: Boolean, lighter: Boolean): Int = when {
+    lowRam -> 0
+    lighter -> 1
+    else -> 4
+}
+
 internal class VideoHolds {
     private val holds = java.util.concurrent.atomic.AtomicInteger()
     private val active = java.util.concurrent.atomic.AtomicInteger()
@@ -115,6 +121,7 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
         if (last) model.close()
     }
     private data class PooledDecoder(val uri: String, val version: String?, val generation: Int, val decoder: VideoDecoder)
+    private val lowRam by lazy { context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true }
     private val spareLock = Any()
     private val spareDecoders = ArrayDeque<PooledDecoder>()
     private val installed = java.util.concurrent.ConcurrentHashMap<Long, PreviewVideoStamp>()
@@ -164,16 +171,14 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
             runCatching { decoder.close() }
             return
         }
-        var evicted: VideoDecoder? = null
-        synchronized(spareLock) {
-            if (closed) {
-                evicted = decoder
-            } else {
+        val limit = spareDecoderLimit(lowRam, app.absentmotion.library.AppSettings.lighterPreview(context))
+        val evicted = synchronized(spareLock) {
+            if (closed) listOf(decoder) else {
                 spareDecoders.addLast(PooledDecoder(source, version, generation, decoder))
-                if (spareDecoders.size > MAX_SPARE_DECODERS) evicted = spareDecoders.removeFirst().decoder
+                List((spareDecoders.size - limit).coerceAtLeast(0)) { spareDecoders.removeFirst().decoder }
             }
         }
-        evicted?.let { runCatching { it.close() } }
+        evicted.forEach { runCatching { it.close() } }
     }
 
     private fun takeSpareDecoder(source: String, version: String?, generation: Int): VideoDecoder? = synchronized(spareLock) {
@@ -310,7 +315,6 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
         const val MAX_RETRIES = 3
         const val SHARP_AFTER_MS = 200L
         const val SHARP_KEEP_MS = 1500L
-        const val MAX_SPARE_DECODERS = 4
     }
 
     private inner class Session(val id: Long, val uri: String) {

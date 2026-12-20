@@ -2429,7 +2429,7 @@
     <string name="preview_fast_blur">Blur\nCepat</string>
     <string name="settings_auto_proxies">Buat proxy untuk video besar</string>
     <string name="settings_background_preview">Pra-render pratinjau saat diam</string>
-    <string name="settings_lighter_preview">Pratinjau lebih ringan untuk komputer ini</string>
+    <string name="settings_lighter_preview">Mode perangkat berspesifikasi rendah</string>
     <string name="settings_proxy_size">Ukuran proxy</string>
     <string name="settings_proxy_limit">Batas penyimpanan proxy</string>
     <string name="settings_delete_proxies">Hapus proxy</string>

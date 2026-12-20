@@ -2460,7 +2460,7 @@
     <string name="preview_fast_blur">Hızlı\nBulanıklık</string>
     <string name="settings_auto_proxies">Büyük videolar için proxy oluştur</string>
     <string name="settings_background_preview">Boştayken önizlemeyi önceden işle</string>
-    <string name="settings_lighter_preview">Bu bilgisayar için daha hafif önizleme</string>
+    <string name="settings_lighter_preview">Düşük donanım modu</string>
     <string name="settings_proxy_size">Proxy boyutu</string>
     <string name="settings_proxy_limit">Proxy depolama sınırı</string>
     <string name="settings_delete_proxies">Proxy\'leri sil</string>
